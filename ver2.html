@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Shoppable bento scroll</title>
+    <link href="https://fonts.googleapis.com/css?family=Poppins" rel="stylesheet" />
+
+    <style>
+      :root {
+        --accent: #4c46e0;
+        --accent-dark: #3732b0;
+        --text-dark: #1a1a1a;
+        --text-muted: #6b6b6b;
+        --border: #e4e4e4;
+        --surface: #ffffff;
+        --bg: #f4f4f5;
+        --row-h: clamp(240px, 31vw, 350px); /* ONE row of the 2-row grid */
+        --gap: 10px;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 20px 0;
+        background: var(--bg);
+        font-family: "Poppins", sans-serif;
+        color: var(--text-dark);
+      }
+      .page {
+        width: 100%;
+        max-width: 1560px;
+        margin: 0 auto;
+        padding: 0 16px;
+      }
+      .wiget-title {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        justify-content: center;
+      }
+      h1 {
+        font-size: 36px;
+        font-weight: 600;
+        margin: 0 0 4px;
+      }
+      p.lead {
+        font-size: 20px;
+        color: var(--text-muted);
+        margin: 0 0 16px;
+        text-align: center;
+      }
+
+      .row-wrapper {
+        position: relative;
+      }
+
+      /* ---- Flex row of independently-sized clusters ----
+         This replaces grid-auto-flow/grid-auto-columns. Because each
+         .cluster carries its own --col-w, one column can be 140px and
+         its neighbor 195px with zero effect on each other — something
+         a shared grid-auto-columns track size cannot express. */
+      .scroll-track {
+        display: flex;
+        align-items: stretch;
+        gap: var(--gap);
+        height: calc(var(--row-h) * 2 + var(--gap));
+        overflow-x: auto;
+        overflow-y: hidden;
+        scroll-snap-type: x proximity;
+        -webkit-overflow-scrolling: touch;
+        padding: 4px 4px 12px;
+        margin: 0 -4px;
+        scrollbar-width: none;
+      }
+      .scroll-track::-webkit-scrollbar {
+        display: none;
+      }
+
+      /* One visual column. Width comes from --col-w set inline per
+         instance below — fully independent of every other column. */
+      .cluster {
+        flex: 0 0 var(--col-w);
+        width: var(--col-w);
+        display: flex;
+        flex-direction: column;
+        gap: var(--gap);
+        scroll-snap-align: start;
+      }
+
+      /* One tile inside a cluster. flex:1 splits the cluster's height
+         evenly among its cells (1 cell = full height = "row span 2",
+         2 cells = half height each = two "row span 1" tiles stacked). */
+      .cell {
+        position: relative;
+        flex: 1 1 0;
+        min-height: 0;
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .cell > img {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .tile-promo {
+        color: #fff;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
+      .promo-lime {
+        background: #cdeb45;
+        color: #142312;
+      }
+      .promo-red {
+        background: #d6486f;
+      }
+      .promo-blue {
+        background: #4c46e0;
+      }
+      .promo-purple {
+        background: #9257e8;
+      }
+
+      .promo-title {
+        font-size: 16px;
+        font-weight: 700;
+        margin: 0 0 6px;
+        line-height: 1.2;
+      }
+      .promo-copy {
+        font-size: 11.5px;
+        margin: 0 0 12px;
+        line-height: 1.45;
+        opacity: 0.9;
+      }
+      .promo-btn {
+        align-self: flex-start;
+        background: #fff;
+        color: var(--text-dark);
+        border: none;
+        border-radius: 8px;
+        padding: 8px 12px;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .hotspot {
+        position: absolute;
+        width: 24px;
+        height: 24px;
+        margin: -12px 0 0 -12px;
+        border-radius: 50%;
+        background: var(--accent);
+        border: 3px solid var(--surface);
+        cursor: pointer;
+        padding: 0;
+        z-index: 2;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+      }
+      .hotspot::after {
+        content: "";
+        position: absolute;
+        inset: -3px;
+        border-radius: 50%;
+        background: var(--accent);
+        opacity: 0.5;
+        animation: ping 1.8s ease-out infinite;
+      }
+      @keyframes ping {
+        0% {
+          transform: scale(1);
+          opacity: 0.5;
+        }
+        70%,
+        100% {
+          transform: scale(2.4);
+          opacity: 0;
+        }
+      }
+      .hotspot.is-active::after {
+        animation-play-state: paused;
+        opacity: 0;
+      }
+
+      .card {
+        position: fixed;
+        width: 230px;
+        max-width: 86vw;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 15px;
+        box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+        z-index: 50;
+        opacity: 0;
+        transform: scale(0.96);
+        pointer-events: none;
+        transition:
+          opacity 0.15s ease,
+          transform 0.15s ease;
+      }
+      .card.is-visible {
+        opacity: 1;
+        transform: scale(1);
+        pointer-events: auto;
+      }
+      .card-title {
+        font-size: 14.5px;
+        font-weight: 700;
+        margin: 0 0 4px;
+        line-height: 1.3;
+      }
+      .card-sub {
+        font-size: 12px;
+        color: var(--text-muted);
+        margin: 0 0 10px;
+        line-height: 1.4;
+      }
+      .card-price-row {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        margin-bottom: 2px;
+      }
+      .card-price {
+        font-size: 16.5px;
+        font-weight: 700;
+        color: var(--accent);
+      }
+      .card-price-old {
+        font-size: 12.5px;
+        color: var(--text-muted);
+        text-decoration: line-through;
+      }
+      .card-account-link {
+        display: block;
+        font-size: 12px;
+        color: var(--accent);
+        text-decoration: underline;
+        margin-bottom: 12px;
+        cursor: pointer;
+      }
+      .card-btn {
+        width: 100%;
+        background: var(--accent);
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        padding: 10px;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .card-close {
+        position: absolute;
+        top: 6px;
+        right: 8px;
+        width: 22px;
+        height: 22px;
+        border: none;
+        background: none;
+        color: var(--text-muted);
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+        display: none;
+      }
+
+      .row-arrow {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        border: none;
+        background: rgba(20, 20, 20, 0.55);
+        color: #d7ff3f;
+        font-size: 17px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        z-index: 10;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.15s ease;
+      }
+      .row-arrow.arrow-left {
+        left: 4px;
+      }
+      .row-arrow.arrow-right {
+        right: 4px;
+      }
+      @media (hover: hover) {
+        .row-wrapper:hover .row-arrow.can-scroll {
+          opacity: 1;
+          pointer-events: auto;
+        }
+      }
+      @media (hover: none) {
+        .row-arrow {
+          display: none;
+        }
+      }
+
+      .note {
+        font-size: 11.5px;
+        color: var(--text-muted);
+        margin-top: 16px;
+        line-height: 1.5;
+        max-width: 760px;
+      }
+      code {
+        background: #eceef7;
+        padding: 1px 5px;
+        border-radius: 4px;
+        font-size: 11px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <div class="header">
+        <div class="wiget-title">
+          <h1>Shop Gadgets That Get You</h1>
+          <img src="/images/Eyes_Curious.png" alt="Eyemoji" />
+        </div>
+        <p class="lead">Whether you're locking in or logging off, there's a gadget for every version of you.</p>
+      </div>
+
+      <div class="row-wrapper">
+        <button class="row-arrow arrow-left" id="arrowLeft" aria-label="Scroll left">&#10094;</button>
+        <button class="row-arrow arrow-right" id="arrowRight" aria-label="Scroll right">&#10095;</button>
+
+        <div class="scroll-track" id="scrollTrack">
+          <!-- 1: tall wide image (monitor) -->
+          <div class="cluster" style="--col-w: clamp(285px, 38vw, 400px)">
+            <div class="cell" data-stage>
+              <img src="/images/mac-neo.png" alt="" />
+              <button
+                class="hotspot"
+                style="left: 60%; top: 38%"
+                data-product-title="LG 32-inch UltraGear Gaming Monitor"
+                data-product-sub="Quad HD, 180hz, 1ms"
+                data-product-price="₱21,499"
+                data-product-old="₱27,999"
+                data-product-save="₱6,500"></button>
+              <div class="card" data-card>
+                <button class="card-close" aria-label="Close">&times;</button>
+                <p class="card-title" data-card-title></p>
+                <p class="card-sub" data-card-sub></p>
+                <div class="card-price-row">
+                  <span class="card-price" data-card-price></span><span class="card-price-old" data-card-old></span>
+                </div>
+                <a class="card-account-link">Make an account <span data-card-save></span></a>
+                <button class="card-btn">View Product</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2: stacked — promo (top) + image (bottom) -->
+          <div class="cluster" style="--col-w: clamp(245px, 32vw, 330px)">
+            <div class="cell tile-promo promo-lime">
+              <p class="promo-title">Chasing deadlines?</p>
+              <p class="promo-copy">Get the tools you need to stay locked in, from lectures to late-night reports.</p>
+              <button class="promo-btn">Shop School and Work</button>
+            </div>
+            <div class="cell" data-stage>
+              <img src="/images/bed.png" alt="" />
+              <button
+                class="hotspot"
+                style="left: 38%; top: 28%"
+                data-product-title="OpenFit Sport Neckband Earbuds"
+                data-product-sub="Open-ear, 32-hour battery"
+                data-product-price="₱2,290"
+                data-product-old="₱2,990"
+                data-product-save="₱700"></button>
+              <div class="card" data-card>
+                <button class="card-close" aria-label="Close">&times;</button>
+                <p class="card-title" data-card-title></p>
+                <p class="card-sub" data-card-sub></p>
+                <div class="card-price-row">
+                  <span class="card-price" data-card-price></span><span class="card-price-old" data-card-old></span>
+                </div>
+                <a class="card-account-link">Make an account <span data-card-save></span></a>
+                <button class="card-btn">View Product</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3: stacked — image (top) + promo (bottom, red) -->
+          <div class="cluster" style="--col-w: clamp(305px, 42vw, 370px)">
+            <div class="cell" data-stage>
+              <img src="/images/ear.png" alt="" />
+              <button
+                class="hotspot"
+                style="left: 55%; top: 20%"
+                data-product-title="OpenFit Sport Neckband Earbuds"
+                data-product-sub="Open-ear, 32-hour battery"
+                data-product-price="₱2,290"
+                data-product-old="₱2,990"
+                data-product-save="₱700"></button>
+              <div class="card" data-card>
+                <button class="card-close" aria-label="Close">&times;</button>
+                <p class="card-title" data-card-title></p>
+                <p class="card-sub" data-card-sub></p>
+                <div class="card-price-row">
+                  <span class="card-price" data-card-price></span><span class="card-price-old" data-card-old></span>
+                </div>
+                <a class="card-account-link">Make an account <span data-card-save></span></a>
+                <button class="card-btn">View Product</button>
+              </div>
+            </div>
+            <div class="cell tile-promo promo-red">
+              <p class="promo-title">Game day, every day</p>
+              <p class="promo-copy">Gear that tracks your pace and keeps the playlist going with every workout.</p>
+              <button class="promo-btn">Shop Sports</button>
+            </div>
+          </div>
+
+          <!-- 4: tall image (speaker/bottle) -->
+          <div class="cluster" style="--col-w: clamp(265px, 36vw, 320px)">
+            <div class="cell" data-stage>
+              <img src="/images/jbl.png" alt="" />
+              <button
+                class="hotspot"
+                style="left: 45%; top: 55%"
+                data-product-title="JBL Clip 5 Portable Speaker"
+                data-product-sub="IP67 waterproof, 12-hour battery"
+                data-product-price="₱2,990"
+                data-product-old="₱3,690"
+                data-product-save="₱700"></button>
+              <div class="card" data-card>
+                <button class="card-close" aria-label="Close">&times;</button>
+                <p class="card-title" data-card-title></p>
+                <p class="card-sub" data-card-sub></p>
+                <div class="card-price-row">
+                  <span class="card-price" data-card-price></span><span class="card-price-old" data-card-old></span>
+                </div>
+                <a class="card-account-link">Make an account <span data-card-save></span></a>
+                <button class="card-btn">View Product</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 5: tall promo (purple/blue) -->
+          <div class="cluster" style="--col-w: clamp(220px, 30vw, 265px)">
+            <div class="cell tile-promo promo-blue">
+              <p class="promo-title">Pack light, stay powered</p>
+              <p class="promo-copy">
+                Power banks, slipcords, and more built to keep you charged, connected, and capturing every memory.
+              </p>
+              <button class="promo-btn">Shop Travel</button>
+            </div>
+          </div>
+
+          <!-- 6: tall image (camera) -->
+          <div class="cluster" style="--col-w: clamp(285px, 38vw, 340px)">
+            <div class="cell" data-stage>
+              <img src="/images/cam.png" alt="" />
+              <button
+                class="hotspot"
+                style="left: 38%; top: 48%"
+                data-product-title="Compact Mirrorless Camera Kit"
+                data-product-sub="24MP, 4K video, kit lens included"
+                data-product-price="₱32,990"
+                data-product-old="₱38,500"
+                data-product-save="₱5,510"></button>
+              <div class="card" data-card>
+                <button class="card-close" aria-label="Close">&times;</button>
+                <p class="card-title" data-card-title></p>
+                <p class="card-sub" data-card-sub></p>
+                <div class="card-price-row">
+                  <span class="card-price" data-card-price></span><span class="card-price-old" data-card-old></span>
+                </div>
+                <a class="card-account-link">Make an account <span data-card-save></span></a>
+                <button class="card-btn">View Product</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 7: stacked — image (top) + image (bottom, keyboard hands) -->
+          <div class="cluster" style="--col-w: clamp(275px, 36vw, 330px)">
+            <div class="cell" data-stage>
+              <img src="/images/game-1.png" alt="" />
+              <button
+                class="hotspot"
+                style="left: 50%; top: 60%"
+                data-product-title="Anker 10000mAh Slim Power Bank"
+                data-product-sub="USB-C in/out, fast charge"
+                data-product-price="₱1,190"
+                data-product-old="₱1,590"
+                data-product-save="₱400"></button>
+              <div class="card" data-card>
+                <button class="card-close" aria-label="Close">&times;</button>
+                <p class="card-title" data-card-title></p>
+                <p class="card-sub" data-card-sub></p>
+                <div class="card-price-row">
+                  <span class="card-price" data-card-price></span><span class="card-price-old" data-card-old></span>
+                </div>
+                <a class="card-account-link">Make an account <span data-card-save></span></a>
+                <button class="card-btn">View Product</button>
+              </div>
+            </div>
+            <div class="cell" data-stage>
+              <img src="/images/game-2.png" alt="" />
+              <button
+                class="hotspot"
+                style="left: 50%; top: 35%"
+                data-product-title="Mechanical Keyboard, 65%"
+                data-product-sub="Hot-swappable switches, RGB"
+                data-product-price="₱3,490"
+                data-product-old="₱4,290"
+                data-product-save="₱800"></button>
+              <div class="card" data-card>
+                <button class="card-close" aria-label="Close">&times;</button>
+                <p class="card-title" data-card-title></p>
+                <p class="card-sub" data-card-sub></p>
+                <div class="card-price-row">
+                  <span class="card-price" data-card-price></span><span class="card-price-old" data-card-old></span>
+                </div>
+                <a class="card-account-link">Make an account <span data-card-save></span></a>
+                <button class="card-btn">View Product</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 8: tall promo (purple) -->
+          <div class="cluster" style="--col-w: clamp(305px, 42vw, 370px)">
+            <div class="cell tile-promo promo-purple">
+              <p class="promo-title">Ready for the next level?</p>
+              <p class="promo-copy">
+                Get all the devices and peripherals you need to power up your play, whether you're gaming solo or going
+                live.
+              </p>
+              <button class="promo-btn">Shop Gaming and Streaming</button>
+            </div>
+          </div>
+
+          <!-- 9: tall image (controller) -->
+          <div class="cluster" style="--col-w: clamp(285px, 38vw, 330px)">
+            <div class="cell" data-stage>
+              <img src="/images/game-3.png" alt="" />
+              <button
+                class="hotspot"
+                style="left: 55%; top: 35%"
+                data-product-title="Wireless Pro Controller"
+                data-product-sub="Bluetooth, 20-hour battery"
+                data-product-price="₱2,690"
+                data-product-old="₱3,290"
+                data-product-save="₱600"></button>
+              <div class="card" data-card>
+                <button class="card-close" aria-label="Close">&times;</button>
+                <p class="card-title" data-card-title></p>
+                <p class="card-sub" data-card-sub></p>
+                <div class="card-price-row">
+                  <span class="card-price" data-card-price></span><span class="card-price-old" data-card-old></span>
+                </div>
+                <a class="card-account-link">Make an account <span data-card-save></span></a>
+                <button class="card-btn">View Product</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="note">
+        Each <code>.cluster</code> sets its own <code>--col-w</code> via <code>clamp()</code>, so it scales fluidly on
+        mobile while staying independent of every other column's width — that's what lets column 2 (~175px) sit next to
+        column 3 (~195px) even though both are "stacked" two-cell clusters. To add/remove a column, add or delete a
+        <code>.cluster</code> block; no grid line numbers to recalculate.
+      </p>
+    </div>
+
+    <script>
+      const track = document.getElementById("scrollTrack");
+      const arrowLeft = document.getElementById("arrowLeft");
+      const arrowRight = document.getElementById("arrowRight");
+
+      function updateArrows() {
+        const maxScroll = track.scrollWidth - track.clientWidth - 2;
+        arrowLeft.classList.toggle("can-scroll", track.scrollLeft > 8);
+        arrowRight.classList.toggle("can-scroll", track.scrollLeft < maxScroll);
+      }
+      updateArrows();
+      track.addEventListener("scroll", () => {
+        updateArrows();
+        closeAllCards();
+      });
+      window.addEventListener("resize", updateArrows);
+
+      function scrollByAmount(dir) {
+        track.scrollBy({ left: dir * track.clientWidth * 0.7, behavior: "smooth" });
+      }
+      arrowLeft.addEventListener("click", () => scrollByAmount(-1));
+      arrowRight.addEventListener("click", () => scrollByAmount(1));
+
+      function closeAllCards() {
+        document.querySelectorAll(".card.is-visible").forEach((c) => c.classList.remove("is-visible"));
+        document.querySelectorAll(".hotspot.is-active").forEach((h) => h.classList.remove("is-active"));
+      }
+
+      const isTouch = window.matchMedia("(hover: none)").matches;
+
+      document.querySelectorAll("[data-stage]").forEach((stage) => {
+        const hotspot = stage.querySelector(".hotspot");
+        const card = stage.querySelector("[data-card]");
+        const cardTitle = card.querySelector("[data-card-title]");
+        const cardSub = card.querySelector("[data-card-sub]");
+        const cardPrice = card.querySelector("[data-card-price]");
+        const cardOld = card.querySelector("[data-card-old]");
+        const cardSave = card.querySelector("[data-card-save]");
+        const cardClose = card.querySelector(".card-close");
+
+        if (isTouch) cardClose.style.display = "block";
+
+        let hideTimer = null;
+        const scheduleHide = () => {
+          clearTimeout(hideTimer);
+          hideTimer = setTimeout(hideCard, 200);
+        };
+        const cancelHide = () => clearTimeout(hideTimer);
+
+        function showCard() {
+          hotspot.classList.add("is-active");
+          cardTitle.textContent = hotspot.dataset.productTitle;
+          cardSub.textContent = hotspot.dataset.productSub;
+          cardPrice.textContent = hotspot.dataset.productPrice;
+          cardOld.textContent = hotspot.dataset.productOld;
+          cardSave.textContent = "to save " + hotspot.dataset.productSave;
+          positionCard();
+          card.classList.add("is-visible");
+        }
+        function hideCard() {
+          card.classList.remove("is-visible");
+          hotspot.classList.remove("is-active");
+        }
+        function positionCard() {
+          const dotRect = hotspot.getBoundingClientRect();
+          const cardWidth = card.offsetWidth || 230;
+          const cardHeight = card.offsetHeight || 165;
+          const gap = 14;
+          const vw = window.innerWidth,
+            vh = window.innerHeight;
+          const tileWidth = stage.getBoundingClientRect().width;
+          const preferBelow = tileWidth < 380 || vw < 480;
+          let left, top;
+          if (preferBelow) {
+            left = dotRect.left + dotRect.width / 2 - cardWidth / 2;
+            top = dotRect.bottom + gap;
+            if (top + cardHeight > vh - 8) top = dotRect.top - gap - cardHeight;
+          } else {
+            left = dotRect.right + gap;
+            top = dotRect.top + dotRect.height / 2 - cardHeight / 2;
+            if (left + cardWidth > vw - 8) left = dotRect.left - gap - cardWidth;
+          }
+          left = Math.max(8, Math.min(left, vw - cardWidth - 8));
+          top = Math.max(8, Math.min(top, vh - cardHeight - 8));
+          card.style.left = left + "px";
+          card.style.top = top + "px";
+        }
+
+        if (isTouch) {
+          hotspot.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const willShow = !card.classList.contains("is-visible");
+            closeAllCards();
+            if (willShow) showCard();
+          });
+        } else {
+          hotspot.addEventListener("mouseenter", () => {
+            cancelHide();
+            showCard();
+          });
+          hotspot.addEventListener("mouseleave", scheduleHide);
+          card.addEventListener("mouseenter", cancelHide);
+          card.addEventListener("mouseleave", scheduleHide);
+        }
+        cardClose.addEventListener("click", hideCard);
+      });
+
+      document.addEventListener("click", (e) => {
+        if (!isTouch) return;
+        if (!e.target.closest("[data-stage]")) closeAllCards();
+      });
+    </script>
+  </body>
+</html>
